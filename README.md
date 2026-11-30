@@ -296,7 +296,7 @@ A `transport` callable can be injected for testing, which is how this package's 
 | `crawl($url, $options, ...)` | job array, polled to completion | 1 per page |
 | `batch($urls, $options, ...)` | job array, polled to completion | 1 per page |
 | `startCrawl`, `startBatch` | job id `string` | 1 per page |
-| `crawlStatus($id)`, `batchStatus($id)` | job array | free |
+| `crawlStatus($id, $offset, $limit)`, `batchStatus($id, $offset, $limit)` | job array, up to 500 pages; follow `nextOffset`, or limit `0` for progress only | free |
 | `cancelCrawl($id)`, `cancelBatch($id)` | job array | free, pages not yet read are not charged |
 | `createMonitor($name, $targets, $every, $options)`, `updateMonitor($id, $changes)` | monitor array | free; checks are charged as they run |
 | `listMonitors($limit, $offset)`, `getMonitor($id)` | array | free |

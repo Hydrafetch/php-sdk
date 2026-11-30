@@ -341,15 +341,25 @@ final class ClientTest extends TestCase
         $this->assertArrayNotHasKey('formats', $body);
     }
 
-    public function testPollsUntilTerminalAndReportsProgress(): void
+    public function testPollsProgressOnlyThenCollectsEveryPage(): void
     {
         $statuses = ['pending', 'running', 'completed'];
-        $client = $this->clientWith(function (string $method) use (&$statuses): array {
+        $pagesAt = ['0' => [['a', 'b'], 2], '2' => [['c'], null]];
+        $reads = [];
+        $client = $this->clientWith(function (string $method, string $url) use (&$statuses, $pagesAt, &$reads): array {
             if ($method === 'POST') {
                 return [201, json_encode(['batchId' => 'b_1'])];
             }
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $reads[] = $query;
+            if (($query['limit'] ?? null) === '0') {
+                $data = ['status' => array_shift($statuses) ?? 'completed', 'pages' => []];
+            } else {
+                [$pages, $following] = $pagesAt[$query['offset'] ?? '0'];
+                $data = ['status' => 'completed', 'pages' => $pages, 'nextOffset' => $following];
+            }
 
-            return [200, json_encode(['success' => true, 'data' => ['status' => array_shift($statuses) ?? 'completed']])];
+            return [200, json_encode(['success' => true, 'data' => $data])];
         });
 
         $seen = [];
@@ -363,8 +373,11 @@ final class ClientTest extends TestCase
             },
         );
 
-        $this->assertSame('completed', $job['status']);
+        $this->assertSame(['a', 'b', 'c'], $job['pages']);
+        $this->assertNull($job['nextOffset']);
         $this->assertSame(['pending', 'running', 'completed'], $seen);
+        $this->assertSame(['0', '0', '0'], array_map(fn ($q) => $q['limit'] ?? null, array_slice($reads, 0, 3)));
+        $this->assertSame(['0', '2'], array_map(fn ($q) => $q['offset'] ?? null, array_slice($reads, 3)));
     }
 
     public function testPollingTimesOut(): void

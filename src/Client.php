@@ -165,9 +165,9 @@ class Client
         return $this->jobId($this->post('/v1/web/crawl', ['url' => $url] + $options), 'crawlId');
     }
 
-    public function crawlStatus(string $id): array
+    public function crawlStatus(string $id, ?int $offset = null, ?int $limit = null): array
     {
-        return $this->get('/v1/web/crawl/' . rawurlencode($id));
+        return $this->get('/v1/web/crawl/' . rawurlencode($id), ['offset' => $offset, 'limit' => $limit]);
     }
 
     public function startBatch(array $urls, array $options = []): string
@@ -182,9 +182,9 @@ class Client
         return ['batchId' => $this->jobId($payload, 'batchId')] + $payload;
     }
 
-    public function batchStatus(string $id): array
+    public function batchStatus(string $id, ?int $offset = null, ?int $limit = null): array
     {
-        return $this->get('/v1/web/batch/' . rawurlencode($id));
+        return $this->get('/v1/web/batch/' . rawurlencode($id), ['offset' => $offset, 'limit' => $limit]);
     }
 
     public function cancelCrawl(string $id): array
@@ -255,7 +255,12 @@ class Client
     ): array {
         $id = $this->startCrawl($url, $options);
 
-        return $this->wait(fn () => $this->crawlStatus($id), $pollInterval, $jobTimeout, $onProgress);
+        return $this->wait(
+            fn (?int $offset = null, ?int $limit = null) => $this->crawlStatus($id, $offset, $limit),
+            $pollInterval,
+            $jobTimeout,
+            $onProgress,
+        );
     }
 
     public function batch(
@@ -267,20 +272,25 @@ class Client
     ): array {
         $id = $this->startBatch($urls, $options);
 
-        return $this->wait(fn () => $this->batchStatus($id), $pollInterval, $jobTimeout, $onProgress);
+        return $this->wait(
+            fn (?int $offset = null, ?int $limit = null) => $this->batchStatus($id, $offset, $limit),
+            $pollInterval,
+            $jobTimeout,
+            $onProgress,
+        );
     }
 
-    private function wait(callable $poll, float $pollInterval, float $jobTimeout, ?callable $onProgress): array
+    private function wait(callable $status, float $pollInterval, float $jobTimeout, ?callable $onProgress): array
     {
         $deadline = microtime(true) + $jobTimeout;
 
         while (true) {
-            $job = $poll();
+            $job = $status(null, 0);
             if ($onProgress !== null) {
                 $onProgress($job);
             }
             if (in_array((string) ($job['status'] ?? ''), self::TERMINAL_STATUSES, true)) {
-                return $job;
+                return $this->everyPage($status);
             }
             if (microtime(true) + $pollInterval > $deadline) {
                 throw new TimeoutException(sprintf(
@@ -290,6 +300,22 @@ class Client
                 ));
             }
             usleep((int) ($pollInterval * 1_000_000));
+        }
+    }
+
+    private function everyPage(callable $status): array
+    {
+        $pages = [];
+        $offset = 0;
+
+        while (true) {
+            $job = $status($offset, null);
+            array_push($pages, ...($job['pages'] ?? []));
+            $following = $job['nextOffset'] ?? null;
+            if (!is_int($following) || $following <= $offset) {
+                return ['pages' => $pages, 'offset' => 0, 'nextOffset' => null] + $job;
+            }
+            $offset = $following;
         }
     }
 
