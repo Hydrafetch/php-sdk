@@ -498,4 +498,55 @@ final class ClientTest extends TestCase
             $this->assertSame(503, $e->status);
         }
     }
+
+    public function testEnrichCompanyReadsByDomainOrLinkedinPage(): void
+    {
+        $company = ['id' => 'org_1', 'domain' => 'stripe.com', 'name' => 'Stripe'];
+        $client = $this->clientReturning(200, ['success' => true, 'data' => ['company' => $company, 'enriching' => false]]);
+
+        $this->assertSame(['company' => $company, 'enriching' => false], $client->enrichCompany('stripe.com'));
+        $this->assertSame('GET', $this->calls[0]['method']);
+        $this->assertSame('https://api.example.test/v1/web/companies/enrich?domain=stripe.com', $this->lastUrl());
+        $client->enrichCompany(linkedin: 'https://www.linkedin.com/company/stripe/');
+        $this->assertSame(
+            'https://api.example.test/v1/web/companies/enrich?linkedin=https%3A%2F%2Fwww.linkedin.com%2Fcompany%2Fstripe%2F',
+            $this->lastUrl(),
+        );
+    }
+
+    public function testANullDataAnswerIsNullNotAnArray(): void
+    {
+        $client = $this->clientReturning(200, ['success' => true, 'data' => null, 'meta' => ['requestId' => 'req_1']]);
+
+        $this->assertNull($client->enrichCompany('nobody.example'));
+        $this->assertNull($client->brand('nobody.example'));
+    }
+
+    public function testSearchCompaniesPostsTheFiltersAndReturnsThePage(): void
+    {
+        $page = ['results' => [['domain' => 'acme.de']], 'nextCursor' => 'eyJvIjoxfQ', 'total' => 184];
+        $client = $this->clientReturning(200, ['success' => true, 'data' => $page]);
+
+        $this->assertSame($page, $client->searchCompanies(['query' => 'payroll', 'countries' => ['DE'], 'includeTotal' => true, 'cursor' => null]));
+        $this->assertSame('https://api.example.test/v1/web/companies/search', $this->lastUrl());
+        $this->assertSame(['query' => 'payroll', 'countries' => ['DE'], 'includeTotal' => true], $this->lastBody());
+    }
+
+    public function testASearchWithNoFiltersSendsAnEmptyObject(): void
+    {
+        $client = $this->clientReturning(200, ['success' => true, 'data' => ['results' => [], 'nextCursor' => null]]);
+        $client->searchCompanies();
+
+        $this->assertSame('{}', $this->calls[0]['payload']);
+    }
+
+    public function testResolveCompanySendsTheNameWithItsHintsAndReturnsTheCandidates(): void
+    {
+        $candidates = [['company' => ['domain' => 'stripe.com'], 'score' => 1, 'matchedOn' => ['domain']]];
+        $client = $this->clientReturning(200, ['success' => true, 'data' => ['candidates' => $candidates]]);
+
+        $this->assertSame($candidates, $client->resolveCompany('Stripe', ['country' => 'US']));
+        $this->assertSame('https://api.example.test/v1/web/companies/resolve', $this->lastUrl());
+        $this->assertSame(['name' => 'Stripe', 'country' => 'US'], $this->lastBody());
+    }
 }

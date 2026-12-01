@@ -122,6 +122,21 @@ class Client
         ] + $options);
     }
 
+    public function enrichCompany(?string $domain = null, ?string $linkedin = null): ?array
+    {
+        return $this->get('/v1/web/companies/enrich', ['domain' => $domain, 'linkedin' => $linkedin]);
+    }
+
+    public function searchCompanies(array $filters = []): array
+    {
+        return $this->post('/v1/web/companies/search', $filters);
+    }
+
+    public function resolveCompany(string $name, array $hints = []): array
+    {
+        return $this->post('/v1/web/companies/resolve', ['name' => $name] + $hints)['candidates'];
+    }
+
     public function extract(string|array $urls, array $options = []): array
     {
         $list = is_string($urls) ? [$urls] : array_values($urls);
@@ -129,17 +144,17 @@ class Client
         return $this->post('/v1/web/extract', ['urls' => $list] + $options);
     }
 
-    public function brand(string $domain): array
+    public function brand(string $domain): ?array
     {
         return $this->get('/v1/web/brand', ['domain' => $domain]);
     }
 
-    public function logo(string $domain, array $options = []): array
+    public function logo(string $domain, array $options = []): ?array
     {
         return $this->get('/v1/web/brand/logo', ['domain' => $domain] + $options);
     }
 
-    public function styleguide(string $domainOrUrl, array $options = []): array
+    public function styleguide(string $domainOrUrl, array $options = []): ?array
     {
         $key = preg_match('#^https?://#i', $domainOrUrl) ? 'url' : 'domain';
         return $this->get('/v1/web/styleguide', [$key => $domainOrUrl] + $options);
@@ -331,12 +346,12 @@ class Client
         throw new HydrafetchException('Job accepted but returned no id.', 'NO_JOB_ID', 502);
     }
 
-    private function get(string $path, array $query = []): array
+    private function get(string $path, array $query = []): ?array
     {
         return $this->request('GET', $path, null, $this->compact($query));
     }
 
-    private function post(string $path, array $body): array
+    private function post(string $path, array $body): ?array
     {
         return $this->request('POST', $path, $this->compact($body), []);
     }
@@ -346,14 +361,18 @@ class Client
         return array_filter($values, static fn ($v) => $v !== null);
     }
 
-    private function request(string $method, string $path, ?array $body, array $query): array
+    private function request(string $method, string $path, ?array $body, array $query): ?array
     {
         $url = $this->baseUrl . $path;
         if ($query !== []) {
             $url .= '?' . http_build_query($query);
         }
 
-        $payload = $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $payload = match (true) {
+            $body === null => null,
+            $body === [] => '{}',
+            default => json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+        };
 
         $idempotencyKey = $method === 'POST' ? bin2hex(random_bytes(16)) : null;
 
@@ -384,7 +403,7 @@ class Client
         $this->callJobPollMicros = $micros;
     }
 
-    private function followCallJob(string $poll): array
+    private function followCallJob(string $poll): ?array
     {
         $deadline = microtime(true) + self::CALL_JOB_TIMEOUT_S;
         while (true) {
@@ -394,9 +413,11 @@ class Client
             if ($state === 'completed') {
                 $result = $job['result'] ?? [];
 
-                return is_array($result) && array_key_exists('data', $result) && is_array($result['data'])
-                    ? $result['data']
-                    : (is_array($result) ? $result : []);
+                if (is_array($result) && array_key_exists('data', $result) && ($result['data'] === null || is_array($result['data']))) {
+                    return $result['data'];
+                }
+
+                return is_array($result) ? $result : [];
             }
             if ($state === 'failed') {
                 $error = $job['error'] ?? [];
@@ -498,7 +519,7 @@ class Client
         return null;
     }
 
-    private function unwrap(int $status, string $raw, array $headers = []): array
+    private function unwrap(int $status, string $raw, array $headers = []): ?array
     {
         $payload = null;
         if ($raw !== '') {
@@ -520,6 +541,10 @@ class Client
         }
 
         if (is_array($payload) && array_key_exists('data', $payload)) {
+            if ($payload['data'] === null) {
+                return null;
+            }
+
             return is_array($payload['data']) ? $payload['data'] : ['data' => $payload['data']];
         }
 
