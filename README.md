@@ -201,6 +201,43 @@ do {
 
 Enrich costs 5 credits per company found, search 1 credit per company returned with the total free, and a match 1 credit when it returns a candidate. A company we cannot find, a search with no results and a name that matches nothing are free.
 
+## Investors
+
+Find investment firms, and companies that also invest, by type, the stages they back, country, how recently they invested and how many companies they backed, then read any investor's portfolio:
+
+```php
+$page = $hf->searchInvestors([
+    'types' => ['vc'],
+    'stages' => ['seed'],
+    'countries' => ['IN'],
+    'lastInvestedAfter' => '2026-01-01',
+    'sort' => 'portfolioSize',
+    'includeTotal' => true,
+]);
+foreach ($page['results'] as $investor) {
+    echo $investor['name'], ' ', $investor['kind'], ' ', $investor['portfolio']['companies'], PHP_EOL;
+}
+
+$id = $page['results'][0]['id'];
+$found = $hf->getInvestor($id);
+if ($found !== null) {
+    echo $found['investor']['portfolio']['lastInvestedAt'], PHP_EOL;
+}
+
+$cursor = null;
+do {
+    $companies = $hf->investorPortfolio($id, cursor: $cursor, limit: 50);
+    foreach ($companies['companies'] as $c) {
+        echo $c['company']['domain'], ' ', implode(', ', $c['stages']), PHP_EOL;
+    }
+    $cursor = $companies['nextCursor'];
+} while ($cursor !== null);
+```
+
+`'kind'` is `'investor'` for a firm or fund and `'company'` for an operating company that also invests. `sort` is `'changed'` (the default, for paging the whole index or syncing with `since`), `'portfolioSize'` or `'lastInvested'`; with a `query`, results rank by relevance first. Portfolio companies come most recent round first. `getInvestor` and `investorPortfolio` return `null` for an id we do not hold, and an id that was merged into another investor answers with that investor.
+
+Search costs 1 credit per investor returned with the total free, get 1 credit per investor found, and a portfolio 1 credit per 10 companies returned. A search with no results and an id we do not hold are free.
+
 ## Monitors
 
 Watch pages, a whole site or a search on a schedule and hear about what changed. Monitors are available on paid plans.
@@ -333,6 +370,9 @@ A `transport` callable can be injected for testing, which is how this package's 
 | `enrichCompany($domain)`, `enrichCompany(linkedin: $url)` | `['company', 'enriching']`, or `null` when not found | 5 per company found |
 | `searchCompanies($filters)` | page array with `'results'`, `'nextCursor'`, `'total'` | 1 per company returned |
 | `resolveCompany($name, $hints = [])` | list of candidates, best first | 1 when it returns a candidate |
+| `searchInvestors($filters = [])` | page with `'results'`, `'nextCursor'`, `'total'` | 1 per investor returned |
+| `getInvestor($id)` | `['investor' => ...]`, or `null` when not found | 1 per investor found |
+| `investorPortfolio($id, $cursor = null, $limit = null)` | `['companies', 'nextCursor', 'total']`, or `null` when not found | 1 per 10 companies |
 | `extract($urls, $options)` | array with `'results'` | 5 per URL |
 | `brand($domain)` | brand array, or `null` when the domain cannot be resolved | 5 |
 | `logo($domain, $options)` | logo array, or `null` | 1 |

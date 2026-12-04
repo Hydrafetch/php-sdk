@@ -549,4 +549,37 @@ final class ClientTest extends TestCase
         $this->assertSame('https://api.example.test/v1/web/companies/resolve', $this->lastUrl());
         $this->assertSame(['name' => 'Stripe', 'country' => 'US'], $this->lastBody());
     }
+
+    public function testSearchInvestorsPostsTheFiltersAndReturnsThePage(): void
+    {
+        $page = ['results' => [['id' => 'inv_1', 'kind' => 'investor']], 'nextCursor' => 'eyJvIjoxfQ', 'total' => 96];
+        $client = $this->clientReturning(200, ['success' => true, 'data' => $page]);
+
+        $this->assertSame($page, $client->searchInvestors(['types' => ['vc'], 'sort' => 'portfolioSize', 'lastInvestedAfter' => '2026-01-01', 'cursor' => null]));
+        $this->assertSame('POST', $this->calls[0]['method']);
+        $this->assertSame('https://api.example.test/v1/web/investors/search', $this->lastUrl());
+        $this->assertSame(['types' => ['vc'], 'sort' => 'portfolioSize', 'lastInvestedAfter' => '2026-01-01'], $this->lastBody());
+    }
+
+    public function testGetInvestorReadsOneInvestorAndNullForAnUnknownId(): void
+    {
+        $investor = ['id' => 'inv_1', 'kind' => 'company', 'portfolio' => ['companies' => 3]];
+        $client = $this->clientReturning(200, ['success' => true, 'data' => ['investor' => $investor]]);
+
+        $this->assertSame(['investor' => $investor], $client->getInvestor('inv_1'));
+        $this->assertSame('GET', $this->calls[0]['method']);
+        $this->assertSame('https://api.example.test/v1/web/investors/inv_1', $this->lastUrl());
+        $this->assertNull($this->clientReturning(200, ['success' => true, 'data' => null])->getInvestor('nobody'));
+    }
+
+    public function testInvestorPortfolioSendsTheCursorAndLimit(): void
+    {
+        $page = ['companies' => [['company' => ['id' => 'org_1', 'domain' => 'northwind.ai'], 'rounds' => 2]], 'nextCursor' => null, 'total' => 1];
+        $client = $this->clientReturning(200, ['success' => true, 'data' => $page]);
+
+        $this->assertSame($page, $client->investorPortfolio('inv_1', 'eyJvIjoxMH0', 25));
+        $this->assertSame('https://api.example.test/v1/web/investors/inv_1/portfolio?cursor=eyJvIjoxMH0&limit=25', $this->lastUrl());
+        $client->investorPortfolio('inv_1');
+        $this->assertSame('https://api.example.test/v1/web/investors/inv_1/portfolio', $this->lastUrl());
+    }
 }

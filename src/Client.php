@@ -137,6 +137,21 @@ class Client
         return $this->post('/v1/web/companies/resolve', ['name' => $name] + $hints)['candidates'];
     }
 
+    public function searchInvestors(array $filters = []): array
+    {
+        return $this->post('/v1/web/investors/search', $filters);
+    }
+
+    public function getInvestor(string $id): ?array
+    {
+        return $this->get('/v1/web/investors/' . rawurlencode($id));
+    }
+
+    public function investorPortfolio(string $id, ?string $cursor = null, ?int $limit = null): ?array
+    {
+        return $this->get('/v1/web/investors/' . rawurlencode($id) . '/portfolio', ['cursor' => $cursor, 'limit' => $limit]);
+    }
+
     public function extract(string|array $urls, array $options = []): array
     {
         $list = is_string($urls) ? [$urls] : array_values($urls);
