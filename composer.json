@@ -7,7 +7,7 @@
   "keywords": ["hydrafetch", "scraping", "markdown", "llm", "rag", "crawler", "web-data"],
   "support": {
     "issues": "https://github.com/Hydrafetch/php-sdk/issues",
-    "docs": "https://docs.hydrafetch.com"
+    "docs": "https://hydrafetch.com/docs"
   },
   "require": {
     "php": ">=8.1",

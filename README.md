@@ -406,7 +406,7 @@ Failed requests are not billed. Pricing does not vary with page difficulty, so t
 
 ## Links
 
-- [Documentation](https://docs.hydrafetch.com)
+- [Documentation](https://hydrafetch.com/docs)
 - [OpenAPI specification](https://api.hydrafetch.com/openapi.json)
 - [MCP server and editor setup](https://hydrafetch.com/mcp)
 - Other clients: [Node](https://github.com/Hydrafetch/node-sdk) · [Python](https://github.com/Hydrafetch/python-sdk) · [Go](https://github.com/Hydrafetch/go-sdk) · [Ruby](https://github.com/Hydrafetch/ruby-sdk) · [Rust](https://github.com/Hydrafetch/rust-sdk)
